@@ -1,0 +1,89 @@
+﻿@model Front_Login.Models.Doctor
+
+@{
+    ViewData["Title"] = "Registrar Doctor";
+}
+
+<div class="container mt-4">
+    <h1 class="display-5 text-success">➕ Registrar Nuevo Doctor</h1>
+    <p>Complete los campos para registrar un nuevo profesional en el sistema.</p>
+    <hr />
+
+    <div class="row">
+        <div class="col-md-8 col-lg-6">
+
+            <!-- El formulario envía los datos a la acción "Create" (POST) -->
+            <form asp-action="Create" method="post">
+
+                <!-- Medida de seguridad de ASP.NET Core -->
+                @Html.AntiForgeryToken()
+
+                <!-- Muestra errores de validación o de la API -->
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                @if (ViewBag.Error != null)
+                {
+                    <div class="alert alert-danger">@ViewBag.Error</div>
+                }
+
+                <div class="mb-3">
+                    <label asp-for="NombreDoctor" class="form-label">Nombres</label>
+                    <input asp-for="NombreDoctor" class="form-control" placeholder="Ej: Juan Carlos" />
+                    <span asp-validation-for="NombreDoctor" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="ApellidosDoctor" class="form-label">Apellidos</label>
+                    <input asp-for="ApellidosDoctor" class="form-control" placeholder="Ej: Pérez González" />
+                    <span asp-validation-for="ApellidosDoctor" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="EmailDoctor" class="form-label">Correo Electrónico</label>
+                    <input asp-for="EmailDoctor" type="email" class="form-control" placeholder="ejemplo@dominio.com" />
+                    <span asp-validation-for="EmailDoctor" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="EdadDoctor" class="form-label">Edad</label>
+                    <input asp-for="EdadDoctor" type="number" class="form-control" />
+                    <span asp-validation-for="EdadDoctor" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="FkIdEspecialidad" class="form-label">Especialidad</label>
+                    <!--
+                      Este es el menú desplegable.
+                      Se enlaza a FkIdEspecialidad.IdEspecialidad (del modelo Doctor)
+                      Y se llena con la lista ViewBag.Especialidades (del controlador)
+                    -->
+                    <select asp-for="FkIdEspecialidad.IdEspecialidad" class="form-select" asp-items="ViewBag.Especialidades">
+                        <option value="">-- Seleccione una especialidad --</option>
+                    </select>
+                    <!-- El modelo Doctor.cs espera un objeto, pero la API de Java
+                         solo necesita el ID (doctor.fkIdEspecialidad.idEspecialidad),
+                         así que enlazar a FkIdEspecialidad.IdEspecialidad funciona. -->
+                </div>
+
+                <hr />
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-success shadow">
+                        Guardar Doctor
+                    </button>
+
+                    <!-- Botón para cancelar y volver al listado (Index) -->
+                    <a asp-action="Index" class="btn btn-outline-secondary">
+                        Cancelar
+                    </a>
+                </div>
+
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

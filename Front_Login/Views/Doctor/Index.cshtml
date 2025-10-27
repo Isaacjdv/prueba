@@ -1,0 +1,299 @@
+﻿@model IEnumerable<Front_Login.Models.Doctor>
+@using System.Text.Json;
+
+@{
+    ViewData["Title"] = "Gestión de Doctores";
+    var especialidadesJson = JsonSerializer.Serialize(ViewBag.EspecialidadesLista);
+}
+
+<!-- Token de seguridad para AJAX -->
+@Html.AntiForgeryToken()
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="display-5 text-primary">🏥 Listado de Doctores</h1>
+        <a asp-action="Create" class="btn btn-success shadow-sm">
+            ➕ Registrar Nuevo Doctor
+        </a>
+    </div>
+
+    @if (ViewBag.Error != null)
+    {
+        <div class="alert alert-danger" role="alert">
+            <strong>⚠️ Error:</strong> @ViewBag.Error
+        </div>
+    }
+
+    <!-- Contenedor para mensajes de éxito/error de AJAX -->
+    <div id="mensaje-ajax" style="display: none;" class="alert" role="alert"></div>
+
+    @if (Model != null && Model.Any())
+    {
+        <div class="table-responsive shadow-lg rounded-3">
+            <table class="table table-hover table-striped" id="tabla-doctores">
+                <thead class="bg-primary text-white">
+                    <tr>
+                        <th class="p-3">Nombre</th>
+                        <th class="p-3">Apellido</th>
+                        <th class="p-3">Especialidad</th>
+                        <th class="p-3">Email</th>
+                        <th class="p-3">Estado</th>
+                        <th class="p-3" style="width: 180px;">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model)
+                    {
+                        <!--
+                          Aquí llamamos a la vista parcial _DoctorFila
+                          para renderizar cada fila.
+                        -->
+                        <partial name="_DoctorFila" model="item" />
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (ViewBag.Error == null)
+    {
+        <div class="alert alert-info" role="alert">
+            No se encontraron doctores registrados.
+        </div>
+    }
+</div>
+
+
+<!-- Modal de Confirmación de Eliminación -->
+<div class="modal fade" id="modalConfirmarEliminar" tabindex="-1" aria-labelledby="modalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title text-danger" id="modalLabel">Confirmar Eliminación</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de que desea eliminar al doctor <strong id="nombre-doctor-modal"></strong>?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-danger" id="btn-confirmar-delete">Eliminar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- Script de Edición en Línea y AJAX -->
+@section Scripts {
+    <script>
+        // listaEspecialidades tiene propiedades en PascalCase (ej: IdEspecialidad)
+        const listaEspecialidades = @Html.Raw(especialidadesJson);
+
+        $(document).ready(function () {
+
+            let idParaEliminar = 0;
+            const token = $('input[name="__RequestVerificationToken"]').val();
+            const mensajeAjax = $('#mensaje-ajax');
+            const tablaBody = $('#tabla-doctores tbody');
+
+            // --- CORRECCIÓN DE MANEJO DE MODAL ---
+            // 1. Inicializamos el modal UNA SOLA VEZ aquí.
+            const modalElement = document.getElementById('modalConfirmarEliminar');
+            const modalEliminar = new bootstrap.Modal(modalElement);
+            // ---------------------------------
+
+            // --- LÓGICA DE ELIMINACIÓN (DELETE) ---
+
+            tablaBody.on('click', '.btn-eliminar', function () {
+                idParaEliminar = $(this).data('id');
+                let nombre = $(this).data('nombre');
+                $('#nombre-doctor-modal').text(nombre);
+
+                // 2. Usamos la instancia ya creada para mostrarlo
+                modalEliminar.show();
+            });
+
+            $('#btn-confirmar-delete').on('click', function () {
+                fetch('/Doctor/Delete/' + idParaEliminar, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token }
+                })
+                .then(response => {
+                    if (response.ok) {
+                        return response.json();
+                    }
+                    return response.text().then(text => {
+                        throw new Error('Error de la API de Java: ' + text);
+                    });
+                })
+                .then(data => {
+                    // 3. Usamos la instancia para ocultarlo
+                    modalEliminar.hide();
+                    if (data.success) {
+                        $('#doctor-row-' + idParaEliminar).fadeOut(500, function() { $(this).remove(); });
+                        mostrarMensaje(data.message, 'success');
+                    } else {
+                        mostrarMensaje(data.message, 'danger');
+                    }
+                })
+                .catch(error => {
+                    // 4. Usamos la instancia para ocultarlo si hay error
+                    modalEliminar.hide();
+                    console.error(error.message);
+                    mostrarMensaje('Error: No se pudo eliminar al doctor. Es probable que tenga citas asociadas.', 'danger');
+                });
+            });
+            // --- FIN DE LA CORRECCIÓN ---
+
+
+            // --- LÓGICA DE EDICIÓN EN LÍNEA (EDIT) ---
+
+            let valoresOriginales = {};
+
+            // 3. Cuando se hace clic en "Editar"
+            tablaBody.on('click', '.btn-editar', function () {
+                const fila = $(this).closest('tr');
+                const idDoctor = fila.attr('id').replace('doctor-row-', '');
+
+                if (fila.hasClass('modo-edicion')) return;
+
+                fila.addClass('modo-edicion');
+
+                valoresOriginales[idDoctor] = fila.html();
+
+                let nombre = fila.find('td[data-field="NombreDoctor"]').text();
+                fila.find('td[data-field="NombreDoctor"]').html(`<input type="text" class="form-control form-control-sm" value="${nombre}">`);
+
+                let apellido = fila.find('td[data-field="ApellidosDoctor"]').text();
+                fila.find('td[data-field="ApellidosDoctor"]').html(`<input type="text" class="form-control form-control-sm" value="${apellido}">`);
+
+                let idEspecialidadActual = fila.find('td[data-field="Especialidad"]').data('id-esp');
+                fila.find('td[data-field="Especialidad"]').html(crearDropdownEspecialidades(idEspecialidadActual));
+
+                let email = fila.find('td[data-field="EmailDoctor"]').text();
+                fila.find('td[data-field="EmailDoctor"]').html(`<input type="email" class="form-control form-control-sm" value="${email}">`);
+
+                let estadoActual = fila.find('td[data-field="EstadoDoctor"]').text().trim();
+                fila.find('td[data-field="EstadoDoctor"]').html(crearDropdownEstado(estadoActual));
+
+                fila.find('td[data-field="Acciones"]').html(`
+                    <button class="btn btn-sm btn-success btn-guardar" data-id="${idDoctor}">Guardar</button>
+                    <button class="btn btn-sm btn-warning btn-cancelar" data-id="${idDoctor}">Cancelar</button>
+                `);
+            });
+
+            // 4. Cuando se hace clic en "Cancelar"
+            tablaBody.on('click', '.btn-cancelar', function () {
+                const idDoctor = $(this).data('id');
+                const fila = $('#doctor-row-' + idDoctor);
+                fila.html(valoresOriginales[idDoctor]);
+                fila.removeClass('modo-edicion');
+                delete valoresOriginales[idDoctor];
+            });
+
+            // 5. Cuando se hace clic en "Guardar"
+            tablaBody.on('click', '.btn-guardar', function () {
+                const idDoctor = $(this).data('id');
+                const fila = $('#doctor-row-' + idDoctor);
+
+                const doctorActualizado = {
+                    IdDoctor: idDoctor,
+                    NombreDoctor: fila.find('td[data-field="NombreDoctor"] input').val(),
+                    ApellidosDoctor: fila.find('td[data-field="ApellidosDoctor"] input').val(),
+                    EmailDoctor: fila.find('td[data-field="EmailDoctor"] input').val(),
+                    EstadoDoctor: fila.find('td[data-field="EstadoDoctor"] select').val(),
+                    EdadDoctor: parseInt(fila.find('td[data-field="EdadDoctor"]').text()),
+                    FkIdEspecialidad: {
+                        IdEspecialidad: parseInt(fila.find('td[data-field="Especialidad"] select').val())
+                    }
+                };
+
+                fetch('/Doctor/Update', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': token
+                    },
+                    body: JSON.stringify(doctorActualizado)
+                })
+                .then(response => {
+                    if (response.ok) {
+                        return response.json();
+                    }
+                    return response.text().then(text => {
+                        throw new Error('Error de la API de Java: ' + text);
+                    });
+                })
+                .then(data => {
+                    if (data.success) {
+                        revertirFilaModoLectura(fila, data.data);
+                        fila.removeClass('modo-edicion');
+                        delete valoresOriginales[idDoctor];
+                        mostrarMensaje('Doctor actualizado con éxito', 'success');
+                    } else {
+                        mostrarMensaje('Error al guardar: ' + data.message, 'danger');
+                    }
+                })
+                .catch(error => {
+                    console.error(error.message);
+                    mostrarMensaje('Error al guardar. Verifique los datos o la conexión.', 'danger');
+                });
+            });
+
+
+            // --- FUNCIONES AUXILIARES ---
+
+            function mostrarMensaje(mensaje, tipo) {
+                mensajeAjax.text(mensaje)
+                           .removeClass('alert-danger alert-success')
+                           .addClass(tipo === 'success' ? 'alert-success' : 'alert-danger')
+                           .fadeIn()
+                           .delay(4000)
+                           .fadeOut();
+            }
+
+            function crearDropdownEspecialidades(idSeleccionado) {
+                let options = listaEspecialidades.map(esp =>
+                    `<option value="${esp.IdEspecialidad}" ${esp.IdEspecialidad == idSeleccionado ? 'selected' : ''}>
+                        ${esp.NombreEspecialidad}
+                    </option>`
+                ).join('');
+                return `<select class="form-select form-select-sm">${options}</select>`;
+            }
+
+            function crearDropdownEstado(estadoActual) {
+                 return `
+                    <select class="form-select form-select-sm">
+                        <option value="Activo" ${estadoActual === 'Activo' ? 'selected' : ''}>Activo</option>
+                        <option value="Inactivo" ${estadoActual === 'Inactivo' ? 'selected' : ''}>Inactivo</option>
+                    </select>`;
+            }
+
+            function revertirFilaModoLectura(fila, doctor) {
+                // 'doctor' aquí es el objeto JSON que viene de la API (camelCase)
+                let nombreEsp = listaEspecialidades.find(e => e.IdEspecialidad == doctor.fkIdEspecialidad.idEspecialidad)?.NombreEspecialidad || '';
+
+                fila.find('td[data-field="NombreDoctor"]').text(doctor.nombreDoctor);
+                fila.find('td[data-field="ApellidosDoctor"]').text(doctor.apellidosDoctor);
+                fila.find('td[data-field="Especialidad"]').text(nombreEsp).data('id-esp', doctor.fkIdEspecialidad.idEspecialidad);
+                fila.find('td[data-field="EmailDoctor"]').text(doctor.emailDoctor);
+
+                let estadoBadge = doctor.estadoDoctor === 'Activo'
+                                ? '<span class="badge bg-success">Activo</span>'
+                                : '<span class="badge bg-danger">Inactivo</span>';
+                fila.find('td[data-field="EstadoDoctor"]').html(estadoBadge);
+
+                fila.find('td[data-field="Acciones"]').html(`
+                    <button class="btn btn-sm btn-outline-info btn-editar">Editar</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar"
+                            data-id="${doctor.idDoctor}"
+                            data-nombre="${doctor.nombreDoctor} ${doctor.apellidosDoctor}">
+                        Eliminar
+                    </button>
+                `);
+            }
+
+        });
+    </script>
+}
+

@@ -1,0 +1,41 @@
+﻿@model Front_Login.Models.Doctor
+
+<!--
+  Esta vista parcial representa UNA fila (TR) de la tabla.
+  Usamos atributos data-field para que JavaScript sepa qué celda es cuál.
+-->
+<tr id="doctor-row-@Model.IdDoctor">
+    <td data-field="NombreDoctor">@Model.NombreDoctor</td>
+    <td data-field="ApellidosDoctor">@Model.ApellidosDoctor</td>
+    <td data-field="Especialidad" data-id-esp="@Model.FkIdEspecialidad?.IdEspecialidad">
+        @Model.FkIdEspecialidad?.NombreEspecialidad
+    </td>
+    <td data-field="EmailDoctor">@Model.EmailDoctor</td>
+    <!-- Campo oculto para la edad (no lo editamos en línea) -->
+    <td data-field="EdadDoctor" style="display: none;">@Model.EdadDoctor</td>
+
+    <td data-field="EstadoDoctor">
+        @if (Model.EstadoDoctor == "Activo")
+        {
+            <span class="badge bg-success">Activo</span>
+        }
+        else
+        {
+            <span class="badge bg-danger">Inactivo</span>
+        }
+    </td>
+    <td data-field="Acciones">
+        <!-- --- ESTE ES EL BOTÓN CORRECTO --- -->
+        <!-- Es un <button> (botón), no un <a> (enlace). Esto activa el JavaScript. -->
+        <button class="btn btn-sm btn-outline-info btn-editar">Editar</button>
+
+        <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar"
+                data-id="@Model.IdDoctor"
+                data-nombre="@Model.NombreDoctor @Model.ApellidosDoctor"
+                data-bs-toggle="modal"
+                data-bs-target="#modalConfirmarEliminar">
+            Eliminar
+        </button>
+    </td>
+</tr>
+
